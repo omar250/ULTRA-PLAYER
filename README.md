@@ -1,4 +1,4 @@
-# ULTRA PLAYER 2.0.0
+# ULTRA PLAYER 2.0.1
 
 A premium Android video player built with Kotlin, Jetpack Compose and AndroidX Media3.
 
@@ -27,11 +27,12 @@ GitHub Actions runs unit tests and produces:
 - app-debug.apk: installable test build
 - app-release-unsigned.apk: unsigned release output; it must be signed before public distribution
 
-Open the repository's Actions tab, choose the latest successful ULTRA PLAYER - Build and Test run, and download the ULTRA-PLAYER-v2.0.0-APKs artifact.
+Open the repository's Actions tab, choose the latest successful ULTRA PLAYER - Build and Test run, and download the ULTRA-PLAYER-v2.0.1-APKs artifact.
 
 ## Technology
 - Android Gradle Plugin 8.10.0
 - Kotlin 2.2.0
 - AndroidX Media3 1.11.1
+- Android compile SDK 36, Java 17
 - Jetpack Compose (Compose BOM 2024.12.01)
 - Java 17

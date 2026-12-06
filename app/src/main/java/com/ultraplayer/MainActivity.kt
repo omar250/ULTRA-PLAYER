@@ -90,10 +90,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStop() {
+    override fun onDestroy() {
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null
-        super.onStop()
+        super.onDestroy()
     }
 
     private fun enterPlayerPictureInPicture() {
