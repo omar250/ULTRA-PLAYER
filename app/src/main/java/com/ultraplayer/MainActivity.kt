@@ -476,24 +476,47 @@ private fun PlayerScreen(
                         }
                         .pointerInput(player) {
                             var adjustVolume = false
+                            var gestureMode = 0 // 1 = volume/brightness, 2 = seek
                             var startValue = 0f
                             var totalDrag = 0f
+                            var startPosition = 0L
+                            var seekDeltaMs = 0L
                             detectDragGestures(
                                 onDragStart = { offset ->
                                     adjustVolume = offset.x >= size.width / 2f
+                                    gestureMode = 0
                                     startValue = if (adjustVolume) latestVolume else latestBrightness
                                     totalDrag = 0f
-                                    gestureHint = if (adjustVolume) (if (latestIsArabic) "الصوت" else "VOLUME") else (if (latestIsArabic) "السطوع" else "BRIGHTNESS")
+                                    startPosition = player.currentPosition.coerceAtLeast(0L)
+                                    seekDeltaMs = 0L
+                                    gestureHint = ""
                                     gesturePercent = (startValue * 100).toInt()
                                 },
                                 onDrag = { change, dragAmount ->
                                     change.consume()
-                                    totalDrag += -dragAmount.y / size.height.toFloat() * 1.5f
-                                    val next = (startValue + totalDrag).coerceIn(if (adjustVolume) 0f else 0.05f, 1f)
-                                    if (adjustVolume) latestOnVolumeChange(next) else latestOnBrightnessChange(next)
-                                    gesturePercent = (next * 100).toInt()
+                                    if (gestureMode == 0) {
+                                        gestureMode = if (kotlin.math.abs(dragAmount.x) > kotlin.math.abs(dragAmount.y)) 2 else 1
+                                        if (gestureMode == 1) {
+                                            gestureHint = if (adjustVolume) (if (latestIsArabic) "الصوت" else "VOLUME") else (if (latestIsArabic) "السطوع" else "BRIGHTNESS")
+                                        }
+                                    }
+                                    if (gestureMode == 1) {
+                                        totalDrag += -dragAmount.y / size.height.toFloat() * 1.5f
+                                        val next = (startValue + totalDrag).coerceIn(if (adjustVolume) 0f else 0.05f, 1f)
+                                        if (adjustVolume) latestOnVolumeChange(next) else latestOnBrightnessChange(next)
+                                        gesturePercent = (next * 100).toInt()
+                                    } else if (gestureMode == 2) {
+                                        seekDeltaMs += (dragAmount.x / size.width.toFloat() * 60_000f).toLong()
+                                    }
                                 },
-                                onDragEnd = { gestureHint = "" },
+                                onDragEnd = {
+                                    if (gestureMode == 2) {
+                                        val requested = (startPosition + seekDeltaMs).coerceAtLeast(0L)
+                                        val total = player.duration
+                                        player.seekTo(if (total > 0L && total != C.TIME_UNSET) requested.coerceAtMost(total) else requested)
+                                    }
+                                    gestureHint = ""
+                                },
                                 onDragCancel = { gestureHint = "" }
                             )
                         },
