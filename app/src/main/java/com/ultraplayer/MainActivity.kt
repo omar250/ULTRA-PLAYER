@@ -276,21 +276,25 @@ private fun UltraPlayerApp(
         Scaffold(
             containerColor = AppBackground,
             bottomBar = {
-                NavigationBar(containerColor = SurfaceColor, contentColor = NeonCyan) {
-                    NavigationBarItem(activeTab == 0, { activeTab = 0 }, { Icon(Icons.Default.PlayArrow, null) }, label = { Text(if (isArabic) "المشغل" else "Player") })
-                    NavigationBarItem(activeTab == 1, { activeTab = 1 }, { Icon(Icons.Default.VideoLibrary, null) }, label = { Text(if (isArabic) "المكتبة" else "Library") })
-                    NavigationBarItem(activeTab == 2, { activeTab = 2 }, { Icon(Icons.Default.GraphicEq, null) }, label = { Text(if (isArabic) "الصوت" else "Audio") })
-                    NavigationBarItem(activeTab == 3, { activeTab = 3 }, { Icon(Icons.Default.Settings, null) }, label = { Text(if (isArabic) "الإعدادات" else "Settings") })
+                if (activeTab != 0 || !isFullscreen) {
+                    NavigationBar(containerColor = SurfaceColor, contentColor = NeonCyan) {
+                        NavigationBarItem(activeTab == 0, { activeTab = 0 }, { Icon(Icons.Default.PlayArrow, null) }, label = { Text(if (isArabic) "المشغل" else "Player") })
+                        NavigationBarItem(activeTab == 1, { activeTab = 1 }, { Icon(Icons.Default.VideoLibrary, null) }, label = { Text(if (isArabic) "المكتبة" else "Library") })
+                        NavigationBarItem(activeTab == 2, { activeTab = 2 }, { Icon(Icons.Default.GraphicEq, null) }, label = { Text(if (isArabic) "الصوت" else "Audio") })
+                        NavigationBarItem(activeTab == 3, { activeTab = 3 }, { Icon(Icons.Default.Settings, null) }, label = { Text(if (isArabic) "الإعدادات" else "Settings") })
+                    }
                 }
             }
         ) { padding ->
             Column(Modifier.fillMaxSize().background(AppBackground).padding(padding)) {
-                AppHeader(isArabic, currentlyPlaying)
+                if (!isFullscreen || activeTab != 0) AppHeader(isArabic, currentlyPlaying)
                 when (activeTab) {
                     0 -> PlayerScreen(
                         isArabic, controller, currentName, selectedUri != null,
                         playbackPosition, playbackDuration, currentlyPlaying, playbackSpeed,
-                        playerError, subtitlesEnabled, isFullscreen,
+                        playerError, subtitlesEnabled, isFullscreen, volume, brightness,
+                        { value -> volume = value.coerceIn(0f, 1f); controller?.volume = value.coerceIn(0f, 1f) },
+                        { value -> brightness = value.coerceIn(0.05f, 1f); preferences.edit().putFloat("brightness", brightness).apply() },
                         openVideo,
                         { subtitlePicker.launch(arrayOf("text/*", "application/x-subrip")) },
                         {
@@ -369,6 +373,10 @@ private fun PlayerScreen(
     error: String?,
     subtitlesEnabled: Boolean,
     isFullscreen: Boolean,
+    volume: Float,
+    brightness: Float,
+    onVolumeChange: (Float) -> Unit,
+    onBrightnessChange: (Float) -> Unit,
     onOpenVideo: () -> Unit,
     onOpenSubtitle: () -> Unit,
     onToggleSubtitles: () -> Unit,
@@ -384,6 +392,79 @@ private fun PlayerScreen(
         if (!seeking) seekValue = position.toFloat()
     }
 
+    if (isFullscreen) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            if (hasVideo && player != null) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { viewContext ->
+                        PlayerView(viewContext).apply {
+                            this.player = player
+                            useController = false
+                            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                            this.resizeMode = resizeMode
+                            keepScreenOn = true
+                        }
+                    },
+                    update = { view -> view.player = player; view.resizeMode = resizeMode }
+                )
+            }
+            Column(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color(0xCC050711), Color.Transparent)))
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(videoName, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onToggleFullscreen) { Text(if (isArabic) "إغلاق ملء الشاشة" else "EXIT FULL SCREEN", color = NeonCyan) }
+                }
+            }
+            Surface(
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
+                color = Color(0xE613192A),
+                shape = RoundedCornerShape(20.dp)
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Slider(
+                        value = seekValue.coerceIn(0f, duration.coerceAtLeast(1L).toFloat()),
+                        onValueChange = { seeking = true; seekValue = it },
+                        onValueChangeFinished = { player?.seekTo(seekValue.toLong()); seeking = false },
+                        valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),
+                        enabled = hasVideo && duration > 0L,
+                        colors = SliderDefaults.colors(thumbColor = NeonCyan, activeTrackColor = NeonCyan)
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(formatTime(if (seeking) seekValue.toLong() else position), color = MutedText, fontSize = 10.sp)
+                        Text(formatTime(duration), color = MutedText, fontSize = 10.sp)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { player?.seekToPreviousMediaItem() }, enabled = hasVideo && (player?.mediaItemCount ?: 0) > 1) {
+                            Icon(Icons.Default.SkipPrevious, null, tint = Color.White)
+                        }
+                        FilledIconButton(
+                            onClick = { if (isPlaying) player?.pause() else player?.play() },
+                            enabled = hasVideo,
+                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = NeonCyan, contentColor = AppBackground),
+                            modifier = Modifier.size(48.dp)
+                        ) { Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, null) }
+                        IconButton(onClick = { player?.seekToNextMediaItem() }, enabled = hasVideo && (player?.mediaItemCount ?: 0) > 1) {
+                            Icon(Icons.Default.SkipNext, null, tint = Color.White)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (isArabic) "الصوت" else "VOLUME", color = Color.White, fontSize = 11.sp, modifier = Modifier.width(62.dp))
+                        Slider(value = volume, onValueChange = onVolumeChange, valueRange = 0f..1f, modifier = Modifier.weight(1f), colors = SliderDefaults.colors(thumbColor = NeonCyan, activeTrackColor = NeonCyan))
+                        Text("${(volume * 100).toInt()}%", color = NeonCyan, fontSize = 10.sp, modifier = Modifier.width(38.dp))
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (isArabic) "السطوع" else "BRIGHTNESS", color = Color.White, fontSize = 11.sp, modifier = Modifier.width(62.dp))
+                        Slider(value = brightness.coerceIn(0.05f, 1f), onValueChange = onBrightnessChange, valueRange = 0.05f..1f, modifier = Modifier.weight(1f), colors = SliderDefaults.colors(thumbColor = NeonPurple, activeTrackColor = NeonPurple))
+                        Text("${(brightness * 100).toInt()}%", color = NeonPurple, fontSize = 10.sp, modifier = Modifier.width(38.dp))
+                    }
+                }
+            }
+        }
+    } else {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Box(
             Modifier.fillMaxWidth()
@@ -506,7 +587,23 @@ private fun PlayerScreen(
             OutlinedButton(onClick = { resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM }, modifier = Modifier.weight(1f), colors = ButtonDefaults.outlinedButtonColors(contentColor = if (resizeMode == AspectRatioFrameLayout.RESIZE_MODE_ZOOM) NeonCyan else MutedText)) { Text(if (isArabic) "تكبير" else "Zoom") }
             OutlinedButton(onClick = { resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL }, modifier = Modifier.weight(1f), colors = ButtonDefaults.outlinedButtonColors(contentColor = if (resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FILL) NeonCyan else MutedText)) { Text(if (isArabic) "ملء" else "Fill") }
         }
+        Spacer(Modifier.height(10.dp))
+        Surface(color = SurfaceColor, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (isArabic) "الصوت" else "VOLUME", color = Color.White, fontSize = 11.sp, modifier = Modifier.width(62.dp))
+                    Slider(value = volume, onValueChange = onVolumeChange, valueRange = 0f..1f, modifier = Modifier.weight(1f), colors = SliderDefaults.colors(thumbColor = NeonCyan, activeTrackColor = NeonCyan))
+                    Text("${(volume * 100).toInt()}%", color = NeonCyan, fontSize = 10.sp)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (isArabic) "السطوع" else "BRIGHTNESS", color = Color.White, fontSize = 11.sp, modifier = Modifier.width(62.dp))
+                    Slider(value = brightness.coerceIn(0.05f, 1f), onValueChange = onBrightnessChange, valueRange = 0.05f..1f, modifier = Modifier.weight(1f), colors = SliderDefaults.colors(thumbColor = NeonPurple, activeTrackColor = NeonPurple))
+                    Text("${(brightness * 100).toInt()}%", color = NeonPurple, fontSize = 10.sp)
+                }
+            }
+        }
         Spacer(Modifier.height(18.dp))
+    }
     }
 }
 
