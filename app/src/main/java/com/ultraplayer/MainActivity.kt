@@ -16,6 +16,7 @@ import androidx.activity.ComponentActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -157,6 +158,25 @@ private fun UltraPlayerApp(
     var bassLevel by remember { mutableFloatStateOf(0f) }
     var virtualizerEnabled by remember { mutableStateOf(false) }
     var effectMessage by remember { mutableStateOf("") }
+
+    BackHandler(enabled = true) {
+        when {
+            isFullscreen -> isFullscreen = false
+            activeTab != 0 -> activeTab = 0
+            else -> {
+                controller?.let { mediaController ->
+                    runCatching {
+                        mediaController.pause()
+                        mediaController.stop()
+                        mediaController.clearMediaItems()
+                    }
+                }
+                selectedUri = null
+                currentName = ""
+                activity?.finish()
+            }
+        }
+    }
 
     LaunchedEffect(controllerFuture) {
         val future = controllerFuture ?: return@LaunchedEffect
@@ -410,9 +430,14 @@ private fun PlayerScreen(
     var seekValue by remember { mutableFloatStateOf(0f) }
     var seeking by remember { mutableStateOf(false) }
     var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_ZOOM) }
-    var controlsVisible by remember { mutableStateOf(true) }
+    var controlsVisible by remember { mutableStateOf(false) }
     var gestureHint by remember { mutableStateOf("") }
     var gesturePercent by remember { mutableIntStateOf(0) }
+    val latestVolume by rememberUpdatedState(volume)
+    val latestBrightness by rememberUpdatedState(brightness)
+    val latestIsArabic by rememberUpdatedState(isArabic)
+    val latestOnVolumeChange by rememberUpdatedState(onVolumeChange)
+    val latestOnBrightnessChange by rememberUpdatedState(onBrightnessChange)
 
     LaunchedEffect(isPlaying, controlsVisible, isFullscreen) {
         if (isFullscreen && isPlaying && controlsVisible) {
@@ -432,29 +457,40 @@ private fun PlayerScreen(
             if (hasVideo && player != null) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize()
-                        .pointerInput(isPlaying, controlsVisible) {
-                            detectTapGestures(onTap = { controlsVisible = !controlsVisible }, onDoubleTap = { point ->
-                                if (point.x < size.width / 2f) player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
-                                else player.seekTo(player.currentPosition + 10_000L)
-                            })
+                        .pointerInput(player) {
+                            detectTapGestures(
+                                onTap = { /* A normal tap leaves the video unobstructed. */ },
+                                onLongPress = { controlsVisible = !controlsVisible },
+                                onDoubleTap = { point ->
+                                    val current = player.currentPosition.coerceAtLeast(0L)
+                                    val requested = if (point.x < size.width / 2f) {
+                                        (current - 10_000L).coerceAtLeast(0L)
+                                    } else {
+                                        current + 10_000L
+                                    }
+                                    val total = player.duration
+                                    val target = if (total > 0L && total != C.TIME_UNSET) requested.coerceAtMost(total) else requested
+                                    player.seekTo(target)
+                                }
+                            )
                         }
-                        .pointerInput(volume, brightness) {
+                        .pointerInput(player) {
                             var adjustVolume = false
                             var startValue = 0f
                             var totalDrag = 0f
                             detectDragGestures(
                                 onDragStart = { offset ->
                                     adjustVolume = offset.x >= size.width / 2f
-                                    startValue = if (adjustVolume) volume else brightness
+                                    startValue = if (adjustVolume) latestVolume else latestBrightness
                                     totalDrag = 0f
-                                    gestureHint = if (adjustVolume) (if (isArabic) "الصوت" else "VOLUME") else (if (isArabic) "السطوع" else "BRIGHTNESS")
+                                    gestureHint = if (adjustVolume) (if (latestIsArabic) "الصوت" else "VOLUME") else (if (latestIsArabic) "السطوع" else "BRIGHTNESS")
                                     gesturePercent = (startValue * 100).toInt()
                                 },
                                 onDrag = { change, dragAmount ->
                                     change.consume()
                                     totalDrag += -dragAmount.y / size.height.toFloat() * 1.5f
                                     val next = (startValue + totalDrag).coerceIn(if (adjustVolume) 0f else 0.05f, 1f)
-                                    if (adjustVolume) onVolumeChange(next) else onBrightnessChange(next)
+                                    if (adjustVolume) latestOnVolumeChange(next) else latestOnBrightnessChange(next)
                                     gesturePercent = (next * 100).toInt()
                                 },
                                 onDragEnd = { gestureHint = "" },
