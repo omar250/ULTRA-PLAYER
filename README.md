@@ -1,4 +1,4 @@
-# ULTRA PLAYER 2.0.1
+# ULTRA PLAYER 2.2.0
 
 A premium Android video player built with Kotlin, Jetpack Compose and AndroidX Media3.
 
@@ -10,7 +10,10 @@ A premium Android video player built with Kotlin, Jetpack Compose and AndroidX M
 - System media controls and notification integration
 - External SRT and WebVTT subtitle loading
 - Playback speed presets from 0.5x to 2x
-- Seek bar, queue controls and double-tap seeking
+- Seek bar, queue controls, double-tap seeking and horizontal swipe seeking
+- Fullscreen volume and brightness gestures without persistent on-screen sliders
+- Long-press to reveal playback controls; a normal tap leaves the video unobstructed
+- Stop and clear playback when exiting the app or removing its task
 - Fit, zoom and fill video display modes
 - Android Picture-in-Picture on supported devices
 - Immersive full-screen mode and screen-brightness control
@@ -27,7 +30,7 @@ GitHub Actions runs unit tests and produces:
 - app-debug.apk: installable test build
 - app-release-unsigned.apk: unsigned release output; it must be signed before public distribution
 
-Open the repository's Actions tab, choose the latest successful ULTRA PLAYER - Build and Test run, and download the ULTRA-PLAYER-v2.0.1-APKs artifact.
+Open the repository's Actions tab, choose the latest successful ULTRA PLAYER - Build and Test run, and download the ULTRA-PLAYER-v2.2.0-APKs artifact.
 
 ## Technology
 - Android Gradle Plugin 8.10.0
