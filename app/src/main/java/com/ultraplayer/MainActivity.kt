@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -111,7 +113,9 @@ class MainActivity : ComponentActivity() {
             View.SYSTEM_UI_FLAG_FULLSCREEN or
                 View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
                 View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         } else {
             View.SYSTEM_UI_FLAG_VISIBLE
         }
@@ -136,6 +140,7 @@ private fun UltraPlayerApp(
     var activeTab by remember { mutableIntStateOf(0) }
     var isArabic by remember { mutableStateOf(preferences.getBoolean("arabic", true)) }
     var volume by remember { mutableFloatStateOf(1f) }
+    var turboAudio by remember { mutableStateOf(preferences.getBoolean("turbo_audio", true)) }
     var brightness by remember { mutableFloatStateOf(preferences.getFloat("brightness", 0.8f)) }
     var playbackPosition by remember { mutableLongStateOf(0L) }
     var playbackDuration by remember { mutableLongStateOf(0L) }
@@ -260,6 +265,11 @@ private fun UltraPlayerApp(
         onDispose { if (isFullscreen) activity?.setImmersiveMode(false) }
     }
 
+    DisposableEffect(turboAudio) {
+        PlaybackService.setLoudnessBoost(turboAudio)
+        onDispose { }
+    }
+
     val openVideo = { videoPicker.launch(arrayOf("video/*")) }
 
     MaterialTheme(
@@ -286,15 +296,16 @@ private fun UltraPlayerApp(
                 }
             }
         ) { padding ->
-            Column(Modifier.fillMaxSize().background(AppBackground).padding(padding)) {
+            Column(Modifier.fillMaxSize().background(AppBackground).then(if (isFullscreen && activeTab == 0) Modifier else Modifier.padding(padding))) {
                 if (!isFullscreen || activeTab != 0) AppHeader(isArabic, currentlyPlaying)
                 when (activeTab) {
                     0 -> PlayerScreen(
                         isArabic, controller, currentName, selectedUri != null,
                         playbackPosition, playbackDuration, currentlyPlaying, playbackSpeed,
-                        playerError, subtitlesEnabled, isFullscreen, volume, brightness,
+                        playerError, subtitlesEnabled, isFullscreen, volume, brightness, turboAudio,
                         { value -> volume = value.coerceIn(0f, 1f); controller?.volume = value.coerceIn(0f, 1f) },
                         { value -> brightness = value.coerceIn(0.05f, 1f); preferences.edit().putFloat("brightness", brightness).apply() },
+                        { enabled -> turboAudio = enabled; preferences.edit().putBoolean("turbo_audio", enabled).apply(); PlaybackService.setLoudnessBoost(enabled) },
                         openVideo,
                         { subtitlePicker.launch(arrayOf("text/*", "application/x-subrip")) },
                         {
@@ -375,7 +386,9 @@ private fun PlayerScreen(
     isFullscreen: Boolean,
     volume: Float,
     brightness: Float,
+    turboAudio: Boolean,
     onVolumeChange: (Float) -> Unit,
+    onTurboAudioChange: (Boolean) -> Unit,
     onBrightnessChange: (Float) -> Unit,
     onOpenVideo: () -> Unit,
     onOpenSubtitle: () -> Unit,
@@ -386,7 +399,17 @@ private fun PlayerScreen(
 ) {
     var seekValue by remember { mutableFloatStateOf(0f) }
     var seeking by remember { mutableStateOf(false) }
-    var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_ZOOM) }
+    var controlsVisible by remember { mutableStateOf(true) }
+
+    LaunchedEffect(isPlaying, controlsVisible, isFullscreen) {
+        if (isFullscreen && isPlaying && controlsVisible) {
+            delay(3500)
+            controlsVisible = false
+        } else if (!isPlaying) {
+            controlsVisible = true
+        }
+    }
 
     LaunchedEffect(position, seeking) {
         if (!seeking) seekValue = position.toFloat()
@@ -396,20 +419,25 @@ private fun PlayerScreen(
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             if (hasVideo && player != null) {
                 AndroidView(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().pointerInput(isPlaying, controlsVisible) {
+                        detectTapGestures(onTap = { controlsVisible = !controlsVisible }, onDoubleTap = { point ->
+                            if (point.x < size.width / 2f) player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
+                            else player.seekTo(player.currentPosition + 10_000L)
+                        })
+                    },
                     factory = { viewContext ->
                         PlayerView(viewContext).apply {
                             this.player = player
                             useController = false
                             setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                            this.resizeMode = resizeMode
+                            this.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                             keepScreenOn = true
                         }
                     },
-                    update = { view -> view.player = player; view.resizeMode = resizeMode }
+                    update = { view -> view.player = player; view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM }
                 )
             }
-            Column(
+            if (controlsVisible) Column(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color(0xCC050711), Color.Transparent)))
                     .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -419,8 +447,8 @@ private fun PlayerScreen(
                     TextButton(onClick = onToggleFullscreen) { Text(if (isArabic) "إغلاق ملء الشاشة" else "EXIT FULL SCREEN", color = NeonCyan) }
                 }
             }
-            Surface(
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
+            if (controlsVisible) Surface(
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                 color = Color(0xE613192A),
                 shape = RoundedCornerShape(20.dp)
             ) {
@@ -460,6 +488,11 @@ private fun PlayerScreen(
                         Text(if (isArabic) "السطوع" else "BRIGHTNESS", color = Color.White, fontSize = 11.sp, modifier = Modifier.width(62.dp))
                         Slider(value = brightness.coerceIn(0.05f, 1f), onValueChange = onBrightnessChange, valueRange = 0.05f..1f, modifier = Modifier.weight(1f), colors = SliderDefaults.colors(thumbColor = NeonPurple, activeTrackColor = NeonPurple))
                         Text("${(brightness * 100).toInt()}%", color = NeonPurple, fontSize = 10.sp, modifier = Modifier.width(38.dp))
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (isArabic) "Turbo" else "TURBO", color = Color.White, fontSize = 11.sp, modifier = Modifier.width(62.dp))
+                        Switch(checked = turboAudio, onCheckedChange = onTurboAudioChange)
+                        Text(if (isArabic) "تعزيز الصوت" else "Audio boost", color = NeonCyan, fontSize = 10.sp)
                     }
                 }
             }
