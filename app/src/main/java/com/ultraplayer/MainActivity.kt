@@ -3,6 +3,7 @@ package com.ultraplayer
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.database.Cursor
 import android.net.Uri
 import android.os.Build
@@ -262,7 +263,15 @@ private fun UltraPlayerApp(
 
     DisposableEffect(isFullscreen, activity) {
         activity?.setImmersiveMode(isFullscreen)
-        onDispose { if (isFullscreen) activity?.setImmersiveMode(false) }
+        activity?.requestedOrientation = if (isFullscreen) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        onDispose {
+            activity?.setImmersiveMode(false)
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
     }
 
     DisposableEffect(turboAudio) {
