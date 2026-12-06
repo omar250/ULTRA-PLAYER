@@ -1,5 +1,6 @@
 package com.ultraplayer
 
+import android.content.Intent
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
@@ -90,6 +91,16 @@ class PlaybackService : MediaSessionService() {
         bassBoost = null
         virtualizer = null
         loudnessEnhancer = null
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        runCatching {
+            player.pause()
+            player.stop()
+            player.clearMediaItems()
+        }
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
