@@ -2,6 +2,7 @@ package com.ultraplayer
 
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Virtualizer
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -17,6 +18,7 @@ class PlaybackService : MediaSessionService() {
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
     private var virtualizer: Virtualizer? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -45,6 +47,7 @@ class PlaybackService : MediaSessionService() {
         equalizer = runCatching { Equalizer(0, audioSessionId) }.getOrNull()
         bassBoost = runCatching { BassBoost(0, audioSessionId) }.getOrNull()
         virtualizer = runCatching { Virtualizer(0, audioSessionId) }.getOrNull()
+        loudnessEnhancer = runCatching { LoudnessEnhancer(audioSessionId) }.getOrNull()
         applyCurrentEffects()
     }
 
@@ -70,15 +73,23 @@ class PlaybackService : MediaSessionService() {
                 effect.enabled = selectedVirtualizer
             }
         }
+        loudnessEnhancer?.let { effect ->
+            runCatching {
+                effect.setTargetGain(if (selectedLoudnessBoost) 800 else 0)
+                effect.enabled = selectedLoudnessBoost
+            }
+        }
     }
 
     private fun releaseEffects() {
         runCatching { equalizer?.release() }
         runCatching { bassBoost?.release() }
         runCatching { virtualizer?.release() }
+        runCatching { loudnessEnhancer?.release() }
         equalizer = null
         bassBoost = null
         virtualizer = null
+        loudnessEnhancer = null
     }
 
     override fun onDestroy() {
@@ -97,6 +108,12 @@ class PlaybackService : MediaSessionService() {
         @Volatile private var selectedPreset: Int = 0
         @Volatile private var selectedBass: Int = 0
         @Volatile private var selectedVirtualizer: Boolean = false
+        @Volatile private var selectedLoudnessBoost: Boolean = true
+
+        fun setLoudnessBoost(enabled: Boolean) {
+            selectedLoudnessBoost = enabled
+            instance?.applyCurrentEffects()
+        }
 
         fun setAudioEffects(preset: Int, bass: Int, surround: Boolean): Boolean {
             selectedPreset = preset.coerceAtLeast(0)
