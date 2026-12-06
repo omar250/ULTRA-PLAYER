@@ -1,24 +1,37 @@
-# ULTRA PLAYER
+# ULTRA PLAYER 2.0.0
 
-An Android video player starter project with a dark futuristic interface, Arabic/English labels, Media3 playback, and background playback through a MediaSession service.
+A premium Android video player built with Kotlin, Jetpack Compose and AndroidX Media3.
 
-## Features in this first build
-- AndroidX Media3 / ExoPlayer playback using the device's supported decoders
-- Open local video files through Android's document picker
-- Media session service for background playback and system media controls
-- Dark black / neon cyan and violet interface
-- Arabic and English interface toggle
-- Playback volume control (0–100%)
+## Included in this release
+- Media3 playback using the device's available hardware/software decoders
+- Multi-file selection and a recent-video library
+- Saved playback position for recently opened videos
+- Background playback through a MediaSession service
+- System media controls and notification integration
+- External SRT and WebVTT subtitle loading
+- Playback speed presets from 0.5x to 2x
+- Seek bar, queue controls and double-tap seeking
+- Fit, zoom and fill video display modes
+- Android Picture-in-Picture on supported devices
+- Immersive full-screen mode and screen-brightness control
+- Equalizer presets, bass enhancement and virtual surround when supported by the device
+- Sleep timer
+- Arabic and English interface
+- Dark black, cyan and violet visual theme
 
-## Important playback note
-The app does not artificially convert video to 4K or 8K. Actual resolution, frame rate, HDR, and codec support depend on the source file, Android device hardware, and available system decoders. The volume slider controls the player's output level and does not bypass the phone's system volume limit.
+## Playback and audio compatibility
+The player uses Android Media3 and the codecs exposed by the device. It does not transcode or invent higher resolution. Actual 4K/8K playback, HDR, frame rate and container/codec support depend on the device, firmware, source file and available decoder. Audio effects are hardware/vendor dependent and may be unavailable on some phones. Player volume remains within the normal system audio path; it does not bypass Android's volume protections.
 
-## Build an APK
-GitHub Actions builds a debug APK on every push to the default branch and on manual workflow dispatch.
+## Build
+GitHub Actions runs unit tests and produces:
+- app-debug.apk: installable test build
+- app-release-unsigned.apk: unsigned release output; it must be signed before public distribution
 
-1. Open the **Actions** tab.
-2. Select **Build ULTRA PLAYER APK**.
-3. Open the latest successful run.
-4. Download the **ULTRA-PLAYER-debug-apk** artifact.
+Open the repository's Actions tab, choose the latest successful ULTRA PLAYER - Build and Test run, and download the ULTRA-PLAYER-v2.0.0-APKs artifact.
 
-The APK is a debug build for testing. A signed release build will require a signing key and secure GitHub Actions secrets.
+## Technology
+- Android Gradle Plugin 8.10.0
+- Kotlin 2.2.0
+- AndroidX Media3 1.11.1
+- Jetpack Compose (Compose BOM 2024.12.01)
+- Java 17
