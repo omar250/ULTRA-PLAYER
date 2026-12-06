@@ -1,4 +1,4 @@
-name: ULTRA PLAYER 2.0.1 - Build and Test
+name: ULTRA PLAYER 2.1.0 - Build and Test
 
 on:
   push:
@@ -63,7 +63,7 @@ jobs:
       - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: ULTRA-PLAYER-v2.0.1-APKs
+          name: ULTRA-PLAYER-v2.1.0-APKs
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/*.apk
