@@ -22,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -410,6 +411,8 @@ private fun PlayerScreen(
     var seeking by remember { mutableStateOf(false) }
     var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_ZOOM) }
     var controlsVisible by remember { mutableStateOf(true) }
+    var gestureHint by remember { mutableStateOf("") }
+    var gesturePercent by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(isPlaying, controlsVisible, isFullscreen) {
         if (isFullscreen && isPlaying && controlsVisible) {
@@ -428,12 +431,36 @@ private fun PlayerScreen(
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             if (hasVideo && player != null) {
                 AndroidView(
-                    modifier = Modifier.fillMaxSize().pointerInput(isPlaying, controlsVisible) {
-                        detectTapGestures(onTap = { controlsVisible = !controlsVisible }, onDoubleTap = { point ->
-                            if (point.x < size.width / 2f) player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
-                            else player.seekTo(player.currentPosition + 10_000L)
-                        })
-                    },
+                    modifier = Modifier.fillMaxSize()
+                        .pointerInput(isPlaying, controlsVisible) {
+                            detectTapGestures(onTap = { controlsVisible = !controlsVisible }, onDoubleTap = { point ->
+                                if (point.x < size.width / 2f) player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
+                                else player.seekTo(player.currentPosition + 10_000L)
+                            })
+                        }
+                        .pointerInput(volume, brightness) {
+                            var adjustVolume = false
+                            var startValue = 0f
+                            var totalDrag = 0f
+                            detectDragGestures(
+                                onDragStart = { offset ->
+                                    adjustVolume = offset.x >= size.width / 2f
+                                    startValue = if (adjustVolume) volume else brightness
+                                    totalDrag = 0f
+                                    gestureHint = if (adjustVolume) (if (isArabic) "الصوت" else "VOLUME") else (if (isArabic) "السطوع" else "BRIGHTNESS")
+                                    gesturePercent = (startValue * 100).toInt()
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    totalDrag += -dragAmount.y / size.height.toFloat() * 1.5f
+                                    val next = (startValue + totalDrag).coerceIn(if (adjustVolume) 0f else 0.05f, 1f)
+                                    if (adjustVolume) onVolumeChange(next) else onBrightnessChange(next)
+                                    gesturePercent = (next * 100).toInt()
+                                },
+                                onDragEnd = { gestureHint = "" },
+                                onDragCancel = { gestureHint = "" }
+                            )
+                        },
                     factory = { viewContext ->
                         PlayerView(viewContext).apply {
                             this.player = player
@@ -445,6 +472,20 @@ private fun PlayerScreen(
                     },
                     update = { view -> view.player = player; view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM }
                 )
+            }
+            if (gestureHint.isNotEmpty()) Surface(
+                modifier = Modifier.align(Alignment.Center),
+                color = Color(0xDD13192A),
+                shape = RoundedCornerShape(18.dp)
+            ) {
+                Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (gestureHint == (if (isArabic) "الصوت" else "VOLUME")) Icons.Default.VolumeUp else Icons.Default.Brightness6, null, tint = NeonCyan)
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(gestureHint, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("$gesturePercent%", color = NeonCyan, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
             if (controlsVisible) Column(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth()
@@ -487,16 +528,6 @@ private fun PlayerScreen(
                         IconButton(onClick = { player?.seekToNextMediaItem() }, enabled = hasVideo && (player?.mediaItemCount ?: 0) > 1) {
                             Icon(Icons.Default.SkipNext, null, tint = Color.White)
                         }
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (isArabic) "الصوت" else "VOLUME", color = Color.White, fontSize = 11.sp, modifier = Modifier.width(62.dp))
-                        Slider(value = volume, onValueChange = onVolumeChange, valueRange = 0f..1f, modifier = Modifier.weight(1f), colors = SliderDefaults.colors(thumbColor = NeonCyan, activeTrackColor = NeonCyan))
-                        Text("${(volume * 100).toInt()}%", color = NeonCyan, fontSize = 10.sp, modifier = Modifier.width(38.dp))
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (isArabic) "السطوع" else "BRIGHTNESS", color = Color.White, fontSize = 11.sp, modifier = Modifier.width(62.dp))
-                        Slider(value = brightness.coerceIn(0.05f, 1f), onValueChange = onBrightnessChange, valueRange = 0.05f..1f, modifier = Modifier.weight(1f), colors = SliderDefaults.colors(thumbColor = NeonPurple, activeTrackColor = NeonPurple))
-                        Text("${(brightness * 100).toInt()}%", color = NeonPurple, fontSize = 10.sp, modifier = Modifier.width(38.dp))
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (isArabic) "Turbo" else "TURBO", color = Color.White, fontSize = 11.sp, modifier = Modifier.width(62.dp))
